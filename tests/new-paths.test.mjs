@@ -2,6 +2,7 @@ import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { describeMediaForAI } from "../src/lib/media-ai.ts";
+import { safeAssistantReplyContent } from "../src/lib/assistant-history.ts";
 import { appendHandoffRules, isConfiguredGreeting, rewriteConfiguredUrls } from "../src/lib/assistant-config.ts";
 import { parseDeliveryStatusEvent } from "../src/lib/delivery-status.ts";
 import { isPersonHandoffRequest } from "../src/lib/handoff.ts";
@@ -232,5 +233,16 @@ describe("Assistant Studio configuration", () => {
   test("appends hand-off rules without replacing the base instructions", () => {
     assert.equal(appendHandoffRules("Be kind.", "Escalate billing disputes."), "Be kind.\n\nHAND-OFF RULES\nEscalate billing disputes.");
     assert.equal(appendHandoffRules(null, "Call the owner for refunds."), "HAND-OFF RULES\nCall the owner for refunds.");
+  });
+});
+
+describe("assistant reply history", () => {
+  test("does not persist assistant replies when WhatsApp sending fails", () => {
+    const providerError = { error: { message: "credential details must not enter history" } };
+    assert.equal(safeAssistantReplyContent("A customer-facing reply", providerError), null);
+  });
+
+  test("persists the customer-facing reply when WhatsApp sending succeeds", () => {
+    assert.equal(safeAssistantReplyContent("A customer-facing reply", { messages: [{ id: "wamid.1" }] }), "A customer-facing reply");
   });
 });

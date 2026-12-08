@@ -3,6 +3,7 @@ import { NextRequest, after } from "next/server";
 import crypto from "crypto";
 import { sendWhatsAppMessage, extractWamid } from "@/lib/whatsapp";
 import { getAIResponse } from "@/lib/ai";
+import { safeAssistantReplyContent } from "@/lib/assistant-history";
 import { checkAndUpdateRateLimit } from "@/lib/ratelimiter";
 import { processAndStoreMedia } from "@/lib/media";
 import { analyzeImage, analyzeVoiceNote, describeMediaForAI, type ImageAnalysis } from "@/lib/media-ai";
@@ -560,13 +561,9 @@ async function handleIncoming(value: any, message: any) {
     if (error) await supabase.from("conversations").update({ mode: "human" }).eq("id", conversation.id);
 
     const waResult = await sendWhatsAppMessage(phone, aiReply, sendOpts);
-    if (waResult?.error) {
-      await supabase.from("messages").insert({
-        conversation_id: conversation.id,
-        role: "assistant",
-        source: "ai",
-        content: `❌ WHATSAPP API ERROR: ${JSON.stringify(waResult.error)}`,
-      });
+    const historyContent = safeAssistantReplyContent(aiReply, waResult);
+    if (historyContent === null) {
+      console.error("[webhook] WhatsApp send failed; assistant reply was not saved");
       return;
     }
 
@@ -574,7 +571,7 @@ async function handleIncoming(value: any, message: any) {
       conversation_id: conversation.id,
       role: "assistant",
       source: "ai",
-      content: aiReply,
+      content: historyContent,
       whatsapp_msg_id: extractWamid(waResult),
     });
 
@@ -715,13 +712,9 @@ async function handleIncoming(value: any, message: any) {
   if (error) await supabase.from("conversations").update({ mode: "human" }).eq("id", conversation.id);
 
   const waResult = await sendWhatsAppMessage(phone, aiReply, sendOpts);
-  if (waResult?.error) {
-    await supabase.from("messages").insert({
-      conversation_id: conversation.id,
-      role: "assistant",
-      source: "ai",
-      content: `❌ WHATSAPP API ERROR: ${JSON.stringify(waResult.error)}`,
-    });
+  const historyContent = safeAssistantReplyContent(aiReply, waResult);
+  if (historyContent === null) {
+    console.error("[webhook] WhatsApp send failed; assistant reply was not saved");
     return;
   }
 
@@ -729,7 +722,7 @@ async function handleIncoming(value: any, message: any) {
     conversation_id: conversation.id,
     role: "assistant",
     source: "ai",
-    content: aiReply,
+    content: historyContent,
     whatsapp_msg_id: extractWamid(waResult),
   });
   await supabase
