@@ -15,6 +15,7 @@ import { isPersonHandoffRequest } from "@/lib/handoff";
 import { appendHandoffRules, isConfiguredGreeting, rewriteConfiguredUrls } from "@/lib/assistant-config";
 import { parseClickToChatSource } from "@/lib/integrations";
 import { getRelevantKnowledgeContext } from "@/lib/knowledge";
+import { hasWebhookBusiness } from "@/lib/webhook-tenant";
 
 // Voice/vision + AI reply can take several seconds. We ack Meta immediately and
 // keep working via after(); this raises the ceiling for that background work.
@@ -297,8 +298,12 @@ async function handleIncoming(value: any, message: any) {
   }
 
   const biz = await getBusiness(incomingPhoneNumberId);
-  const businessId: string | null = biz?.id ?? null;
-  const accessToken: string | undefined = biz?.access_token ?? undefined;
+  if (!hasWebhookBusiness(biz)) {
+    console.warn("[webhook] skipping inbound message for an unrecognized, inactive, or suspended number");
+    return;
+  }
+  const businessId = biz.id;
+  const accessToken: string | undefined = biz.access_token ?? undefined;
   const sendOpts = { phoneNumberId: incomingPhoneNumberId, accessToken };
   const systemPrompt = appendHandoffRules(
     rewriteConfiguredUrls(biz?.system_prompt, biz?.url_rewrite_from, biz?.url_rewrite_to),
