@@ -1,4 +1,10 @@
+import { SYSTEM_PROMPT } from "./system-prompt.ts";
+
 export const DEFAULT_GREETING_PHRASES = ["hi", "hello", "hey", "hii", "helo", "hai", "வணக்கம்", "ஹலோ"];
+
+export function resolveSystemPrompt(systemPrompt: string | null | undefined): string {
+  return systemPrompt?.trim() ? systemPrompt : SYSTEM_PROMPT;
+}
 
 function normalizedGreeting(value: string): string {
   return value.trim().replace(/[\s!?.。！？]+$/gu, "").toLocaleLowerCase();

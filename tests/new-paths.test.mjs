@@ -2,7 +2,8 @@ import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { describeMediaForAI } from "../src/lib/media-ai.ts";
-import { appendHandoffRules, isConfiguredGreeting, rewriteConfiguredUrls } from "../src/lib/assistant-config.ts";
+import { appendHandoffRules, isConfiguredGreeting, resolveSystemPrompt, rewriteConfiguredUrls } from "../src/lib/assistant-config.ts";
+import { SYSTEM_PROMPT } from "../src/lib/system-prompt.ts";
 import { parseDeliveryStatusEvent } from "../src/lib/delivery-status.ts";
 import { isPersonHandoffRequest } from "../src/lib/handoff.ts";
 import { createMockState } from "./mock-db.ts";
@@ -232,5 +233,12 @@ describe("Assistant Studio configuration", () => {
   test("appends hand-off rules without replacing the base instructions", () => {
     assert.equal(appendHandoffRules("Be kind.", "Escalate billing disputes."), "Be kind.\n\nHAND-OFF RULES\nEscalate billing disputes.");
     assert.equal(appendHandoffRules(null, "Call the owner for refunds."), "HAND-OFF RULES\nCall the owner for refunds.");
+  });
+
+  test("uses the default assistant prompt when the business prompt is blank", () => {
+    assert.equal(resolveSystemPrompt(undefined), SYSTEM_PROMPT);
+    assert.equal(resolveSystemPrompt(null), SYSTEM_PROMPT);
+    assert.equal(resolveSystemPrompt("  \n "), SYSTEM_PROMPT);
+    assert.equal(resolveSystemPrompt(" Answer as our store assistant. "), " Answer as our store assistant. ");
   });
 });
