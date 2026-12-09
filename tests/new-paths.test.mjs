@@ -2,6 +2,7 @@ import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { describeMediaForAI } from "../src/lib/media-ai.ts";
+import { safeAssistantReplyContent } from "../src/lib/assistant-history.ts";
 import { appendHandoffRules, isConfiguredGreeting, resolveSystemPrompt, rewriteConfiguredUrls } from "../src/lib/assistant-config.ts";
 import { SYSTEM_PROMPT } from "../src/lib/system-prompt.ts";
 import { parseDeliveryStatusEvent } from "../src/lib/delivery-status.ts";
@@ -240,5 +241,16 @@ describe("Assistant Studio configuration", () => {
     assert.equal(resolveSystemPrompt(null), SYSTEM_PROMPT);
     assert.equal(resolveSystemPrompt("  \n "), SYSTEM_PROMPT);
     assert.equal(resolveSystemPrompt(" Answer as our store assistant. "), " Answer as our store assistant. ");
+  });
+});
+
+describe("assistant reply history", () => {
+  test("does not persist assistant replies when WhatsApp sending fails", () => {
+    const providerError = { error: { message: "credential details must not enter history" } };
+    assert.equal(safeAssistantReplyContent("A customer-facing reply", providerError), null);
+  });
+
+  test("persists the customer-facing reply when WhatsApp sending succeeds", () => {
+    assert.equal(safeAssistantReplyContent("A customer-facing reply", { messages: [{ id: "wamid.1" }] }), "A customer-facing reply");
   });
 });
