@@ -13,9 +13,10 @@ import { enqueueOwnerAlert, resolveOwnerAlertsForConversation } from "@/lib/owne
 import { recordContactActivity } from "@/lib/activity";
 import { cancelAutomationForConversation, enqueueAutomationForConversation } from "@/lib/automation-queue";
 import { isPersonHandoffRequest } from "@/lib/handoff";
-import { appendHandoffRules, isConfiguredGreeting, rewriteConfiguredUrls } from "@/lib/assistant-config";
+import { appendHandoffRules, isConfiguredGreeting, resolveSystemPrompt, rewriteConfiguredUrls } from "@/lib/assistant-config";
 import { parseClickToChatSource } from "@/lib/integrations";
 import { getRelevantKnowledgeContext } from "@/lib/knowledge";
+import { hasWebhookBusiness } from "@/lib/webhook-tenant";
 
 // Voice/vision + AI reply can take several seconds. We ack Meta immediately and
 // keep working via after(); this raises the ceiling for that background work.
@@ -298,11 +299,15 @@ async function handleIncoming(value: any, message: any) {
   }
 
   const biz = await getBusiness(incomingPhoneNumberId);
-  const businessId: string | null = biz?.id ?? null;
-  const accessToken: string | undefined = biz?.access_token ?? undefined;
+  if (!hasWebhookBusiness(biz)) {
+    console.warn("[webhook] skipping inbound message for an unrecognized, inactive, or suspended number");
+    return;
+  }
+  const businessId = biz.id;
+  const accessToken: string | undefined = biz.access_token ?? undefined;
   const sendOpts = { phoneNumberId: incomingPhoneNumberId, accessToken };
   const systemPrompt = appendHandoffRules(
-    rewriteConfiguredUrls(biz?.system_prompt, biz?.url_rewrite_from, biz?.url_rewrite_to),
+    resolveSystemPrompt(rewriteConfiguredUrls(biz?.system_prompt, biz?.url_rewrite_from, biz?.url_rewrite_to)),
     biz?.handoff_rules
   );
   const welcomeMessage = rewriteConfiguredUrls(biz?.welcome_message, biz?.url_rewrite_from, biz?.url_rewrite_to);
@@ -514,15 +519,18 @@ async function handleIncoming(value: any, message: any) {
       await reply(welcomeMsg);
       await supabase
         .from("conversations")
-        .update({ is_first_message: false, msg_count_hour: 1, msg_count_day: 1, msg_count_month: 1 })
+        .update({ is_first_message: false })
         .eq("id", conversation.id);
 
       const isJustGreeting = isConfiguredGreeting(text, biz?.greeting_phrases);
-      if (isJustGreeting) return;
+      if (isJustGreeting) {
+        await checkAndUpdateRateLimit(conversation.id);
+        return;
+      }
     }
 
     // Rate limits
-    const limit = await checkAndUpdateRateLimit(conversation.id, conversation);
+    const limit = await checkAndUpdateRateLimit(conversation.id);
     if (!limit.allowed) {
       await sendWhatsAppMessage(phone, limit.message!, sendOpts);
       return;
@@ -664,17 +672,20 @@ async function handleIncoming(value: any, message: any) {
 
   /* ── first-ever message → welcome ── */
   if (conversation.is_first_message) {
-    await supabase.from("conversations").update({ is_first_message: false, msg_count_hour: 1, msg_count_day: 1, msg_count_month: 1 }).eq("id", conversation.id);
+    await supabase.from("conversations").update({ is_first_message: false }).eq("id", conversation.id);
     if (msgType === "text") {
       const welcomeMsg = welcomeMessage ?? `Hey! 👋 I'm your AI assistant. How can I help you today? 😊`;
       await reply(welcomeMsg);
       const isJustGreeting = isConfiguredGreeting(text, biz?.greeting_phrases);
-      if (isJustGreeting) return;
+      if (isJustGreeting) {
+        await checkAndUpdateRateLimit(conversation.id);
+        return;
+      }
     }
   }
 
   /* ── rate limits ── */
-  const limit = await checkAndUpdateRateLimit(conversation.id, conversation);
+  const limit = await checkAndUpdateRateLimit(conversation.id);
   if (!limit.allowed) {
     await sendWhatsAppMessage(phone, limit.message!, sendOpts);
     return;
