@@ -12,7 +12,7 @@ import { enqueueOwnerAlert, resolveOwnerAlertsForConversation } from "@/lib/owne
 import { recordContactActivity } from "@/lib/activity";
 import { cancelAutomationForConversation, enqueueAutomationForConversation } from "@/lib/automation-queue";
 import { isPersonHandoffRequest } from "@/lib/handoff";
-import { appendHandoffRules, isConfiguredGreeting, rewriteConfiguredUrls } from "@/lib/assistant-config";
+import { appendHandoffRules, isConfiguredGreeting, resolveSystemPrompt, rewriteConfiguredUrls } from "@/lib/assistant-config";
 import { parseClickToChatSource } from "@/lib/integrations";
 import { getRelevantKnowledgeContext } from "@/lib/knowledge";
 import { hasWebhookBusiness } from "@/lib/webhook-tenant";
@@ -306,7 +306,7 @@ async function handleIncoming(value: any, message: any) {
   const accessToken: string | undefined = biz.access_token ?? undefined;
   const sendOpts = { phoneNumberId: incomingPhoneNumberId, accessToken };
   const systemPrompt = appendHandoffRules(
-    rewriteConfiguredUrls(biz?.system_prompt, biz?.url_rewrite_from, biz?.url_rewrite_to),
+    resolveSystemPrompt(rewriteConfiguredUrls(biz?.system_prompt, biz?.url_rewrite_from, biz?.url_rewrite_to)),
     biz?.handoff_rules
   );
   const welcomeMessage = rewriteConfiguredUrls(biz?.welcome_message, biz?.url_rewrite_from, biz?.url_rewrite_to);
