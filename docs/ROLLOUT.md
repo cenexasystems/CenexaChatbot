@@ -28,6 +28,15 @@
 | `log` | Compute and log mismatches but still process every request. |
 | `off` | No signature check. Local development only. |
 
+## Atomic message rate limits
+
+Before deploying code that calls `consume_message_rate_limit`, apply
+`supabase/migrations/20261208_atomic_message_rate_limit.sql` to staging and
+verify concurrent calls reserve at most the configured hourly, daily, and
+monthly slots. The function locks one conversation row and does not backfill
+or alter counter data. If rolling back the application change, then drop the
+function with `supabase/migrations/ROLLBACK_20261208_atomic_message_rate_limit.sql`.
+
 ---
 
 ## Rollout Order

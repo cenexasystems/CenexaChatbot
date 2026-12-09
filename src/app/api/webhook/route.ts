@@ -518,15 +518,18 @@ async function handleIncoming(value: any, message: any) {
       await reply(welcomeMsg);
       await supabase
         .from("conversations")
-        .update({ is_first_message: false, msg_count_hour: 1, msg_count_day: 1, msg_count_month: 1 })
+        .update({ is_first_message: false })
         .eq("id", conversation.id);
 
       const isJustGreeting = isConfiguredGreeting(text, biz?.greeting_phrases);
-      if (isJustGreeting) return;
+      if (isJustGreeting) {
+        await checkAndUpdateRateLimit(conversation.id);
+        return;
+      }
     }
 
     // Rate limits
-    const limit = await checkAndUpdateRateLimit(conversation.id, conversation);
+    const limit = await checkAndUpdateRateLimit(conversation.id);
     if (!limit.allowed) {
       await sendWhatsAppMessage(phone, limit.message!, sendOpts);
       return;
@@ -672,17 +675,20 @@ async function handleIncoming(value: any, message: any) {
 
   /* ── first-ever message → welcome ── */
   if (conversation.is_first_message) {
-    await supabase.from("conversations").update({ is_first_message: false, msg_count_hour: 1, msg_count_day: 1, msg_count_month: 1 }).eq("id", conversation.id);
+    await supabase.from("conversations").update({ is_first_message: false }).eq("id", conversation.id);
     if (msgType === "text") {
       const welcomeMsg = welcomeMessage ?? `Hey! 👋 I'm your AI assistant. How can I help you today? 😊`;
       await reply(welcomeMsg);
       const isJustGreeting = isConfiguredGreeting(text, biz?.greeting_phrases);
-      if (isJustGreeting) return;
+      if (isJustGreeting) {
+        await checkAndUpdateRateLimit(conversation.id);
+        return;
+      }
     }
   }
 
   /* ── rate limits ── */
-  const limit = await checkAndUpdateRateLimit(conversation.id, conversation);
+  const limit = await checkAndUpdateRateLimit(conversation.id);
   if (!limit.allowed) {
     await sendWhatsAppMessage(phone, limit.message!, sendOpts);
     return;
